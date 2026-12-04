@@ -29,51 +29,46 @@ def chunk_string(input: str, length: int) -> list[str]:
 
 
 def compare(candidate: str, chunk: str) -> bool:
-    return all(
-        p[0] == p[1] or p[0] == "?" or p[1] == "?" for p in zip(candidate, chunk)
-    )
+    # check pairwise characters, either for equality, or if one of them is a wildcard
+    return all(l == r or l == "?" or r == "?" for l, r in zip(candidate, chunk))
 
 
 def merge(candidate: str, chunk) -> str:
-    new_candidate = []
-    for l, r in zip(candidate, chunk):
-        if l == "?":
-            new_candidate.append(r)
-        else:
-            new_candidate.append(l)
+    # create new candidate by filling in requirements found in the target chunks
+    new_candidate = [r if l == "?" else l for l, r in zip(candidate, chunk)]
 
-    # pad out end of candidate if chunck is too short
-    if len(candidate) > len(chunk):
-        new_candidate.extend(list(candidate[len(chunk) :]))
+    # need to pad out the remainder of the candidate if the chunk is smaller than candidate
+    return "".join(new_candidate) + candidate[len(chunk) :]
 
-    return "".join(new_candidate)
+
+def check_chunks(candidate: str, chunks: list[str]):
+    # base case: we have gone through all chuncks matching at each step
+    if not chunks:
+        return True
+
+    chunk, *remaining = chunks
+    if not compare(candidate, chunk):
+        return False
+
+    return check_chunks(merge(candidate, chunk), remaining)
+
+
+def head_and_tail(input: str) -> tuple[str, str]:
+    return (input[0], input[1:])
 
 
 def count_minimal_instructions(input: str) -> int:
     candidate = input[0]
     remaining = input[1:]
 
+    # would have prefered to use recursion, but hit python's recursion limit
     while True:
-        # print(candidate, remaining)
         chunks = chunk_string(remaining, len(candidate))
-        # print(chuncks)
-        all_matches = True
-        temp_candidate = candidate
-        for chunk in chunks:
-            # print(f"candidate: {temp_candidate}, chunck: {chunk}, ", end="")
-            if compare(temp_candidate, chunk):
-                temp_candidate = merge(temp_candidate, chunk)
-                # print(f"fits: true, new_candidate: {temp_candidate}")
-            else:
-                # print(f"fits: false, moving onto next iteration...")
-                all_matches = False
-                break
-
-        if all_matches:
+        if check_chunks(candidate, chunks):
             return len(candidate)
 
-        candidate = candidate + remaining[0]
-        tail = remaining[1:]
+        head, tail = head_and_tail(remaining)
+        candidate = candidate + head
         remaining = tail
 
     return 0
