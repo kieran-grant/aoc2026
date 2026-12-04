@@ -1,40 +1,52 @@
-samples = {
-    "rgbrgbrgbr": 3,
-    "?rv": 2,
-    "o??v???y": 5,
-    "??bg?v??": 4,
-    "??b?????": 1,
-    "???": 1,
-}
+from functools import reduce
+from utils import read_file
+
+sample1 = """rgbrgbrgbr
+?rv
+o??v???y
+??bg?v??
+??b?????
+???"""
+
+sample2 = """rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r"""
 
 
 def chunk_string(input: str, length: int) -> list[str]:
     return [input[0 + i : length + i] for i in range(0, len(input), length)]
 
 
-def calculate_matches(candidate: str, chunk: str) -> tuple[bool, str]:
-    pairs = zip(candidate, chunk)  # pairwise letter comparison
-    temp_candidate = []
-    for l, r in pairs:
-        # print(f"comparing l: {l}, r: {r}")
-        # if left is a wildcard, swap it with the right
-        # (whether it's a wildcard or not) and continue
+def compare(candidate: str, chunk: str) -> bool:
+    return all(
+        p[0] == p[1] or p[0] == "?" or p[1] == "?" for p in zip(candidate, chunk)
+    )
+
+
+def merge(candidate: str, chunk) -> str:
+    new_candidate = []
+    for l, r in zip(candidate, chunk):
         if l == "?":
-            temp_candidate.append(r)
-        # if left is not a wildcard, and right is a wildcard
-        # or left and right are concrete and match,
-        # we take the left and continue
-        elif r == "?" or l == r:
-            temp_candidate.append(l)
-        # if neither left or right are wildcards and don't match
-        # then return early, with negative result
+            new_candidate.append(r)
         else:
-            return (False, candidate)
+            new_candidate.append(l)
 
-    if len(candidate) > len(temp_candidate):
-        return (True, candidate)
+    # pad out end of candidate if chunck is too short
+    if len(candidate) > len(chunk):
+        new_candidate.extend(list(candidate[len(chunk) :]))
 
-    return (True, "".join(temp_candidate))
+    return "".join(new_candidate)
 
 
 def count_minimal_instructions(input: str) -> int:
@@ -43,14 +55,17 @@ def count_minimal_instructions(input: str) -> int:
 
     while True:
         # print(candidate, remaining)
-        chuncks = chunk_string(remaining, len(candidate))
+        chunks = chunk_string(remaining, len(candidate))
         # print(chuncks)
         all_matches = True
-        for chunck in chuncks:
-            matches, new_candidate = calculate_matches(candidate, chunck)
-            if matches:
-                candidate = new_candidate
+        temp_candidate = candidate
+        for chunk in chunks:
+            # print(f"candidate: {temp_candidate}, chunck: {chunk}, ", end="")
+            if compare(temp_candidate, chunk):
+                temp_candidate = merge(temp_candidate, chunk)
+                # print(f"fits: true, new_candidate: {temp_candidate}")
             else:
+                # print(f"fits: false, moving onto next iteration...")
                 all_matches = False
                 break
 
@@ -64,8 +79,20 @@ def count_minimal_instructions(input: str) -> int:
     return 0
 
 
+def part_1(input: str) -> int:
+    return reduce(
+        lambda total, curr: total + count_minimal_instructions(curr),
+        input.splitlines(),
+        0,
+    )
+
+
+def part_2(input: str) -> int:
+    return count_minimal_instructions("".join([l.strip() for l in input.splitlines()]))
+
+
 if __name__ == "__main__":
-    for sample, expected in samples.items():
-        print(
-            f"sample: {sample}, result: {count_minimal_instructions(sample)}, expected: {expected}"
-        )
+    print(f"part 1 (sample): {part_1(sample1)}")
+    print(f"part 1: {part_1(read_file('inputs/day04.txt'))}")
+    print(f"part 2 (sample): {part_2(sample2)}")
+    print(f"part 2: {part_2(read_file('inputs/day04.txt'))}")
