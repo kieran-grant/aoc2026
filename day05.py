@@ -1,5 +1,6 @@
 from functools import partial
 from collections.abc import Callable
+from collections import deque
 from utils import read_file
 
 sample = "[9] [*9] [/2] [1->9] [oct] [bksp]"
@@ -52,7 +53,8 @@ def parse(input: str):
 
 
 def part_1(input: str):
-    def search(
+    # depth-first search
+    def dfs(
         display: int,
         seen: set[int],
         calculated: set[int],
@@ -73,21 +75,44 @@ def part_1(input: str):
         calculated.add(display)
 
         for f in functions:
-            search(
-                f(display), seen, calculated, functions, current_depth + 1, max_depth
-            )
+            dfs(f(display), seen, calculated, functions, current_depth + 1, max_depth)
 
     functions = parse(input)
     seen = set()
-    search(0, seen, set(), functions, current_depth=0, max_depth=3)
+    dfs(0, seen, set(), functions, current_depth=0, max_depth=3)
+
+    return sum(seen)
+
+
+def part_2(input: str):
+    functions = parse(input)
+
+    # breadth-first search
+    queue = deque()
+    queue.append(0)
+    seen = set()
+
+    while queue:
+        display = queue.popleft()
+        if display > 9999:
+            continue
+
+        if display in seen:
+            continue
+
+        seen.add(display)
+
+        for f in functions:
+            queue.append(f(display))
 
     return sum(seen)
 
 
 if __name__ == "__main__":
-    part_1_sample = part_1(sample)
-    print(f"part 1 (sample): {part_1_sample}")
-
     input = read_file("inputs/day05.txt")
-    part_1_input = part_1(input)
-    print(f"part 1 (input): {part_1_input}")
+
+    print(f"part 1 (sample): {part_1(sample)}")
+    print(f"part 1: {part_1(input)}")
+
+    print(f"part 2 (sample): {part_2(sample)}")
+    print(f"part 2: {part_2(input)}")
