@@ -114,7 +114,7 @@ def get_shortest_path(graph: dict[int, set[int]], start: int, end: int) -> list[
     return []
 
 
-def create_coordinates2(graph: dict[int, set[int]]) -> np.array:
+def create_coords(graph: dict[int, set[int]]) -> np.array:
     graph = copy.deepcopy(graph)
     target = len(graph)
     lens = int(sqrt(target))
@@ -179,127 +179,58 @@ def get_coords_of(grid: np.array, node: int) -> np.array:
     return np.array([loc[0][0], loc[1][0]])
 
 
-def is_correct_arrangement(grid: np.array, offset: np.array) -> bool:
-    loc_1 = np.array([47, 30]) - offset
-    loc_2 = np.array([29, 59]) - offset
-    loc_3 = np.array([56, 35]) - offset
+def get_matching_offset(
+    grid: np.array,
+    expected_coords: dict[int, np.array],
+) -> np.ndarray | None:
+    offsets = [
+        expected - get_coords_of(grid, node)
+        for node, expected in expected_coords.items()
+    ]
 
-    print(f"loc 1 is: {loc_1}")
-    print(f"loc 2 is: {loc_2}")
-    print(f"loc 3 is: {loc_3}")
+    if all(np.array_equal(offsets[0], offset) for offset in offsets[1:]):
+        return offsets[0]
 
-    if np.any(loc_1 >= len(grid)) or np.any(loc_1 < 0):
-        print(f"loc 1 is out of bounds")
-        return False
-    if np.any(loc_2 >= len(grid)) or np.any(loc_2 < 0):
-        print(f"loc 2 is out of bounds")
-        return False
-    if np.any(loc_3 >= len(grid)) or np.any(loc_3 < 0):
-        print(f"loc 3 is out of bounds")
-        return False
-
-    acc_1 = grid[tuple(loc_1)]
-    print(f"found loc 1: {acc_1}")
-    acc_2 = grid[tuple(loc_2)]
-    print(f"found loc 2: {acc_2}")
-    acc_3 = grid[tuple(loc_3)]
-    print(f"found loc 3: {acc_3}")
-
-    return acc_1 == 1 and acc_2 == 2 and acc_3 == 3
+    return None
 
 
-def get_translation(grid: np.array) -> tuple[int, int]:
-    act = get_coords_of(grid, 1)
-    exp = np.array([47, 30])
+def part_2(
+    graph: dict[int, set[int]],
+    expected_coords: dict[int, np.array],
+    target: int,
+) -> np.array:
+    original = create_coords(graph)
 
-    print(f"Expected 1 to be at {exp}, but found it at {act}")
-    print(f"Translation of ({exp - act})")
+    for turns in range(4):
+        rotated = np.rot90(original, turns)
 
-    return exp - act
-
-
-def part_2(graph: dict[int, set[int]]) -> np.array:
-    grid = create_coordinates2(graph)
-
-    for _ in range(4):
-        offset = get_translation(grid)
-        if is_correct_arrangement(grid, offset):
-            return get_coords_of(grid, 2026) + offset
-
-        flipped = np.fliplr(grid)
-        flipped_offset = get_translation(flipped)
-        if is_correct_arrangement(flipped, flipped_offset):
-            return get_coords_of(flipped, 2026) + flipped_offset
-
-        grid = np.rot90(grid)
-
-    raise ValueError("No solutions found!")
-
-
-def is_correct_arrangement_sample(grid: np.array, offset: np.array) -> bool:
-    loc_1 = np.array([11, 20]) - offset
-    loc_2 = np.array([10, 22]) - offset
-    loc_3 = np.array([12, 20]) - offset
-
-    print(f"loc 1 is: {loc_1}")
-    print(f"loc 2 is: {loc_2}")
-    print(f"loc 3 is: {loc_3}")
-
-    if np.any(loc_1 >= len(grid)) or np.any(loc_1 < 0):
-        print(f"loc 1 is out of bounds")
-        return False
-    if np.any(loc_2 >= len(grid)) or np.any(loc_2 < 0):
-        print(f"loc 2 is out of bounds")
-        return False
-    if np.any(loc_3 >= len(grid)) or np.any(loc_3 < 0):
-        print(f"loc 3 is out of bounds")
-        return False
-
-    acc_1 = grid[tuple(loc_1)]
-    print(f"found loc 1: {acc_1}")
-    acc_2 = grid[tuple(loc_2)]
-    print(f"found loc 2: {acc_2}")
-    acc_3 = grid[tuple(loc_3)]
-    print(f"found loc 3: {acc_3}")
-
-    return acc_1 == 1 and acc_2 == 2 and acc_3 == 3
-
-
-def get_translation_sample(grid: np.array) -> tuple[int, int]:
-    act = get_coords_of(grid, 1)
-    exp = np.array([11, 20])
-
-    print(f"Expected 1 to be at {exp}, but found it at {act}")
-    print(f"Translation of ({exp - act})")
-
-    return exp - act
-
-
-def part_2_sample(graph: dict[int, set[int]]) -> np.array:
-    grid = create_coordinates2(graph)
-
-    for _ in range(4):
-        offset = get_translation_sample(grid)
-        if is_correct_arrangement_sample(grid, offset):
-            return get_coords_of(grid, 7) + offset
-
-        flipped = np.fliplr(grid)
-        flipped_offset = get_translation_sample(flipped)
-        if is_correct_arrangement_sample(flipped, flipped_offset):
-            return get_coords_of(flipped, 7) + flipped_offset
-
-        grid = np.rot90(grid)
+        for candidate in (rotated, np.fliplr(rotated)):
+            offset = get_matching_offset(candidate, expected_coords)
+            if offset is not None:
+                return get_coords_of(candidate, target) + offset
 
     raise ValueError("No solutions found!")
 
 
 if __name__ == "__main__":
     sample_graph = create_graph(sample)
-    print(part_1(sample_graph))
+    print(f"part 1 (sample):", part_1(sample_graph))
 
     input_graph = create_graph(read_file("inputs/day06.txt"))
-    print(part_1(input_graph))
+    print("part 1:", part_1(input_graph))
 
-    # input_grid = create_coordinates2(input_graph)
-    print(part_2_sample(sample_graph))
-    print(part_2(input_graph))
+    # input_grid = eate_coordsreate_coordinates2(input_graph)
+    sample_coords = {
+        1: np.array([11, 20]),
+        2: np.array([10, 22]),
+        3: np.array([12, 20]),
+    }
+
+    print("part 2 (sample):", part_2(sample_graph, sample_coords, target=7))
+
+    input_coords = {
+        1: np.array([47, 30]),
+        2: np.array([29, 59]),
+        3: np.array([56, 35]),
+    }
+    print("part 2:", part_2(input_graph, input_coords, target=2026))
