@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from collections import deque
-from pprint import pprint
 from utils import read_file
+from z3 import Real, Solver, unsat
 
 sample = """A is at 10606,13707
 B is +17,-161 from A
@@ -65,75 +64,56 @@ def parse_line(line: str) -> tuple[str, Instruction]:
     return (node_part.strip(), instruction)
 
 
-def parse_input(input: str) -> dict[str, Instruction]:
-    parsed = [parse_line(line) for line in input.splitlines()]
-    return {p[0]: p[1] for p in parsed}
+def solver(parsed: list[tuple[str, Instruction]], target: str) -> tuple[int, int]:
+    solver = Solver()
+    coordinates = {}
 
+    def coords(node: str) -> tuple[Real, Real]:
+        if node not in coordinates:
+            coordinates[node] = (Real(f"{node}_x"), Real(f"{node}_y"))
 
-def get_path(graph: dict[str, Instruction], target: str) -> list[str]:
-    path = []
-    to_explore = deque([target])
+        return coordinates[node]
 
-    while to_explore:
-        node = to_explore.popleft()
-        path.append(node)
+    for node, instruction in parsed:
+        x, y = coords(node)
 
-        next = graph[node]
-        match next:
-            # case Concrete():
-            # print(f"concrete: {next}")
-            case Relative(_, _, n):
-                # print(f"concrete: {next}")
-                to_explore.append(n)
+        match instruction:
+            case Concrete(cx, cy):
+                solver.add(x == cx, y == cy)
+            case Relative(dx, dy, other):
+                ox, oy = coords(other)
+                solver.add(x == ox + dx, y == oy + dy)
             case Between(f, s):
-                # print(f"between: {next}")
-                to_explore.append(f)
-                to_explore.append(s)
+                fx, fy = coords(f)
+                sx, sy = coords(s)
+                solver.add(2 * x == (fx + sx), 2 * y == (fy + sy))
 
-    return list(reversed(path))
+    result = solver.check()
+    if result == unsat:
+        raise ValueError("Instructions are inconsistent")
 
+    x, y = coords(target)
+    model = solver.model()
+    answer = (
+        model.eval(x, model_completion=True).as_long(),
+        model.eval(y, model_completion=True).as_long(),
+    )
 
-def run_path(
-    graph: dict[str, Instruction], path: list[str], target: str
-) -> tuple[int, int]:
-    resolved: dict[str, Concrete] = {}
-    for curr in path:
-        next = graph[curr]
-        match next:
-            case Concrete():
-                resolved[curr] = next
-            case Relative(x_delta, y_delta, n):
-                # print(f"concrete: {next}")
-                other = resolved[n]
-                resolved[curr] = Concrete(x=other.x + x_delta, y=other.y + y_delta)
-
-            case Between(f, s):
-                # print(f"between: {next}")
-                other_f = resolved[f]
-                other_s = resolved[s]
-                resolved[curr] = Concrete(
-                    x=(other_f.x + other_s.x) // 2, y=(other_f.y + other_s.y) // 2
-                )
-
-    shovel: Concrete = resolved[target]
-    return (shovel.x, shovel.y)
+    return answer
 
 
 def part_1(input: str) -> tuple[int, int]:
-    target = "SHOVEL"
-    parsed = parse_input(input)
-    path = get_path(parsed, target)
-    return run_path(parsed, path, target)
+    parsed = [parse_line(line) for line in input.splitlines()]
+    return solver(parsed, "SHOVEL")
 
 
 def part_2(input: str) -> tuple[int, int]:
-    target = "X"
-    parsed = parse_input(input)
-    path = get_path(parsed, target)
-    return run_path(parsed, path, target)
+    parsed = [parse_line(line) for line in input.splitlines()]
+    return solver(parsed, "X")
 
 
 if __name__ == "__main__":
     input = read_file("inputs/day07.txt")
     print("part 1 (sample): ", part_1(sample))
     print("part 1:", part_1(input))
+    print("part 2:", part_2(input))
