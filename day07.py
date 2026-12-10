@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from collections import deque
 from pprint import pprint
 from utils import read_file
 
@@ -69,6 +70,70 @@ def parse_input(input: str) -> dict[str, Instruction]:
     return {p[0]: p[1] for p in parsed}
 
 
+def get_path(graph: dict[str, Instruction], target: str) -> list[str]:
+    path = []
+    to_explore = deque([target])
+
+    while to_explore:
+        node = to_explore.popleft()
+        path.append(node)
+
+        next = graph[node]
+        match next:
+            # case Concrete():
+            # print(f"concrete: {next}")
+            case Relative(_, _, n):
+                # print(f"concrete: {next}")
+                to_explore.append(n)
+            case Between(f, s):
+                # print(f"between: {next}")
+                to_explore.append(f)
+                to_explore.append(s)
+
+    return list(reversed(path))
+
+
+def run_path(
+    graph: dict[str, Instruction], path: list[str], target: str
+) -> tuple[int, int]:
+    resolved: dict[str, Concrete] = {}
+    for curr in path:
+        next = graph[curr]
+        match next:
+            case Concrete():
+                resolved[curr] = next
+            case Relative(x_delta, y_delta, n):
+                # print(f"concrete: {next}")
+                other = resolved[n]
+                resolved[curr] = Concrete(x=other.x + x_delta, y=other.y + y_delta)
+
+            case Between(f, s):
+                # print(f"between: {next}")
+                other_f = resolved[f]
+                other_s = resolved[s]
+                resolved[curr] = Concrete(
+                    x=(other_f.x + other_s.x) // 2, y=(other_f.y + other_s.y) // 2
+                )
+
+    shovel: Concrete = resolved[target]
+    return (shovel.x, shovel.y)
+
+
+def part_1(input: str) -> tuple[int, int]:
+    target = "SHOVEL"
+    parsed = parse_input(input)
+    path = get_path(parsed, target)
+    return run_path(parsed, path, target)
+
+
+def part_2(input: str) -> tuple[int, int]:
+    target = "X"
+    parsed = parse_input(input)
+    path = get_path(parsed, target)
+    return run_path(parsed, path, target)
+
+
 if __name__ == "__main__":
-    pprint(parse_input(sample))
-    # pprint(parse_input(read_file("inputs/day07.txt")))
+    input = read_file("inputs/day07.txt")
+    print("part 1 (sample): ", part_1(sample))
+    print("part 1:", part_1(input))
