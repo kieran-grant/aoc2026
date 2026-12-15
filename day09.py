@@ -188,8 +188,68 @@ def get_costs(grid: Grid):
     )
 
 
+# loopup from current direction you're moving and the current node your on
+# returns your new direction
+# TODO: there is probably a more clever way of doing this, but this will do for now
+direction_lookup: dict[tuple[tuple[int, int], str], tuple[int, int]] = {
+    (LEFT, RU): UP,
+    (LEFT, RD): DOWN,
+    (LEFT, LR): LEFT,
+    (RIGHT, LU): UP,
+    (RIGHT, LD): DOWN,
+    (RIGHT, LR): RIGHT,
+    (UP, LD): LEFT,
+    (UP, RD): RIGHT,
+    (UP, UD): UP,
+    (DOWN, RU): RIGHT,
+    (DOWN, LU): LEFT,
+    (DOWN, UD): DOWN,
+}
+
+# make a best guess at where to set initial direction to go 'clockwise'
+start_direction_lookup: dict[str, tuple[int, int]] = {
+    RU: LEFT,
+    LU: DOWN,
+    UD: DOWN,
+    LR: RIGHT,
+    LD: RIGHT,
+    RD: UP,
+}
+
+
+def is_loop(grid: Grid, start_idx: tuple[int, int]) -> tuple[bool, int]:
+    curr_idx = start_idx
+    path_len = 0
+    direction = None
+
+    while True:
+        curr = grid[curr_idx]
+        # if current node is not a trace,
+        # then we are not a loop
+        if curr in {OBSTRUCTION, FREE}:
+            return (False, 0)
+
+        # if this is the first move, make a guess at a direction
+        # it doesn't really matter as long as it's valid
+        if direction is None:
+            direction = start_direction_lookup[curr]
+
+        # otherwise, follow the trace
+        direction = direction_lookup[(direction, curr)]
+        curr_idx = move(curr_idx, direction)
+        path_len += 1
+
+        if curr_idx == start_idx:
+            return (True, path_len)
+
+
 def part_1(input: str):
     parsed = parse(input)
+
+    # print(f"======")
+    # print_grid(parsed)
+    # print()
+    #
     filled = fill_determined_traces(parsed)
 
     print(f"======")
@@ -213,7 +273,8 @@ def part_1(input: str):
 
 if __name__ == "__main__":
     input = read_file("inputs/day09.txt")
-    for i, sample in enumerate([sample_1, sample_2, sample_3]):
-        print(f"part 1 (sample {i + 1}):", part_1(sample))
+    # for i, sample in enumerate([sample_1, sample_2, sample_3]):
+    #     print(f"part 1 (sample {i + 1}):", part_1(sample))
 
-    print("part 1:", part_1(input))
+    # print("part 1:", part_1(input))
+    print(is_loop(parse(sample_2), (1, 1)))
