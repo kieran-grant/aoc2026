@@ -134,25 +134,88 @@ def parse(input: str) -> Grid:
     return output
 
 
-def fill_determined_traces(grid: Grid) -> Grid:
+def get_determined_changes(grid: Grid) -> Grid:
+    to_check = {k: v for k, v in grid.items() if v == FREE}
+    to_change = {}
+
+    for curr_idx, entry in to_check.items():
+        valid_traces = get_valid_traces(grid, curr_idx)
+
+        if len(valid_traces) != 1:
+            continue
+
+        to_change[curr_idx] = next(iter(valid_traces))
+
+    return to_change
+
+
+def fill_determined_traces(grid: Grid) -> tuple[Grid, Grid]:
     grid = grid.copy()
+    all_changes = {}
     while True:
-        to_check = {k: v for k, v in grid.items() if v == FREE}
-        to_change = {}
-
-        for curr_idx, entry in to_check.items():
-            valid_traces = get_valid_traces(grid, curr_idx)
-            if len(valid_traces) != 1:
-                continue
-
-            to_change[curr_idx] = next(iter(valid_traces))
+        to_change = get_determined_changes(grid)
 
         if len(to_change) == 0:
-            return grid
+            return (grid, all_changes)
 
-        for k, v in to_change.items():
-            grid[k] = v
+        grid.update(to_change)
+        all_changes.update(to_change)
 
+    return (grid, all_changes)
+
+
+def get_final_loop_len(grid: Grid) -> int:
+    return len([x for x in grid.values() if x != OBSTRUCTION])
+
+
+def fill_undetermined_traces(grid: Grid) -> Grid:
+    grid = grid.copy()
+    final_loop_len = get_final_loop_len(grid)
+
+    # while True:
+    to_check = {k: v for k, v in grid.items() if v == FREE}
+    to_change = {}
+
+    for curr_idx, entry in to_check.items():
+        valid_traces = get_valid_traces(grid, curr_idx)
+        print(f"idx: {curr_idx}, traces: {valid_traces}")
+
+        # we want to loop over each of the valid traces and try adding it to the graph
+        to_remove: set[str] = set()
+        for trace in valid_traces:
+            print(f"trying {trace}...")
+            temp_grid = grid.copy()
+            temp_grid[curr_idx] = trace
+
+            # we then need to see if it creates any more changes
+            (temp_grid, changes) = fill_determined_traces(temp_grid)
+            print(f"trace added {len(changes)} changes")
+
+            for change in changes:
+                print(f"checking change: {change}...")
+                # if so, we need to check if those create a loop
+                (causes_loop, loop_length) = is_loop(temp_grid, change)
+                print(f"causes loop: {causes_loop}, loop length: {loop_length}")
+                if causes_loop and loop_length < final_loop_len:
+                    # if any do, we can disregard it from valid_traces
+                    # and skip any other change checks
+                    to_remove.add(trace)
+                    break
+
+        valid_traces = valid_traces.difference(to_remove)
+
+        # if this leaves 1 choice then we can safely add that to our grid
+        if len(valid_traces) != 1:
+            continue
+        to_add = next(iter(valid_traces))
+        print(f"Found a new solution! ")
+        # otherwise, we don't have enough information and we need to move on
+        to_change[curr_idx] = to_add
+
+    # if len(to_change) == 0:
+    #     return grid
+    #
+    grid.update(to_change)
     return grid
 
 
@@ -246,27 +309,33 @@ def is_loop(grid: Grid, start_idx: tuple[int, int]) -> tuple[bool, int]:
 def part_1(input: str):
     parsed = parse(input)
 
-    # print(f"======")
-    # print_grid(parsed)
-    # print()
-    #
-    filled = fill_determined_traces(parsed)
+    (filled, _) = fill_determined_traces(parsed)
 
     print(f"======")
     print_grid(filled)
     print()
-    # remaining = {x: y for x, y in filled.items() if y == FREE}
-    # print(f"remaining: {len(remaining)}")
 
-    # from collections import defaultdict
-    # counts = defaultdict(int)
-    # for k, v in remaining.items():
-    #     traces = get_valid_traces(filled, k)
-    #     counts[len(traces)] += 1
-    #     if len(traces) > 2:
-    #         print(k, traces)
-    #
-    # print(counts)
+    return get_costs(filled)
+
+
+def part_2(input: str):
+    parsed = parse(input)
+
+    print(f"======")
+    print_grid(parsed)
+    print()
+
+    (filled, _) = fill_determined_traces(parsed)
+
+    print(f"======")
+    print_grid(filled)
+    print()
+
+    filled2 = fill_undetermined_traces(filled)
+
+    print(f"======")
+    print_grid(filled2)
+    print()
 
     return get_costs(filled)
 
@@ -277,4 +346,4 @@ if __name__ == "__main__":
     #     print(f"part 1 (sample {i + 1}):", part_1(sample))
 
     # print("part 1:", part_1(input))
-    print(is_loop(parse(sample_2), (1, 1)))
+    print(part_2(sample_1))
