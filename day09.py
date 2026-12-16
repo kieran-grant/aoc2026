@@ -134,8 +134,24 @@ def parse(input: str) -> Grid:
     return output
 
 
-def get_determined_changes(grid: Grid) -> Grid:
-    to_check = {k: v for k, v in grid.items() if v == FREE}
+def get_free_neighbors(grid: Grid, changes: Grid) -> Grid:
+    to_check = {}
+    for curr_idx in changes:
+        for direction in DIRECTIONS:
+            neighbor_idx = move(curr_idx, direction)
+            if grid.get(neighbor_idx, OBSTRUCTION) == FREE:
+                to_check[neighbor_idx] = FREE
+
+    return to_check
+
+
+def get_determined_changes(grid: Grid, changes: Grid | None = None) -> Grid:
+    if changes is None:
+        to_check = {k: v for k, v in grid.items() if v == FREE}
+    else:
+        # only check neighbors of changes, rather than whole grid
+        to_check = get_free_neighbors(grid, changes)
+
     to_change = {}
 
     for curr_idx, entry in to_check.items():
@@ -149,17 +165,20 @@ def get_determined_changes(grid: Grid) -> Grid:
     return to_change
 
 
-def fill_determined_traces(grid: Grid) -> tuple[Grid, Grid]:
+def fill_determined_traces(
+    grid: Grid, changes: Grid | None = None
+) -> tuple[Grid, Grid]:
     grid = grid.copy()
     all_changes = {}
     while True:
-        to_change = get_determined_changes(grid)
+        to_change = get_determined_changes(grid, changes)
 
         if len(to_change) == 0:
             return (grid, all_changes)
 
         grid.update(to_change)
         all_changes.update(to_change)
+        changes = to_change
 
     return (grid, all_changes)
 
@@ -189,7 +208,9 @@ def fill_undetermined_traces(grid: Grid) -> Grid:
                 temp_grid[curr_idx] = trace
 
                 # we then need to see if it creates any more changes
-                (temp_grid, changes) = fill_determined_traces(temp_grid)
+                (temp_grid, changes) = fill_determined_traces(
+                    temp_grid, {curr_idx: trace}
+                )
                 # print(f"trace added {len(changes)} changes")
 
                 for change in changes:
@@ -218,7 +239,7 @@ def fill_undetermined_traces(grid: Grid) -> Grid:
             return grid
 
         grid.update(to_change)
-        (grid, _) = fill_determined_traces(grid)
+        (grid, _) = fill_determined_traces(grid, to_change)
 
         # print(f"======")
         # print_grid(grid)
