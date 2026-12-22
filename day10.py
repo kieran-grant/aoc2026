@@ -3,7 +3,8 @@ from utils import read_file
 from pprint import pprint
 from collections import deque, defaultdict
 from typing import Callable
-from functools import partial
+from functools import partial, reduce
+from typing import TypeVar
 from sys import maxsize
 import heapq
 
@@ -39,10 +40,13 @@ sample = """###################
 # S = shelter/goal
 # # = crystal/wall
 
+T = TypeVar("T")
 
 Subregion = dict[tuple[int, int], str]
 # a region is a collection of subregions
 Region = list[Subregion]
+
+# === PARSING ===
 
 
 def string_to_2d_array(input: str):
@@ -75,9 +79,7 @@ def parse(input: str) -> list[Region]:
     return output
 
 
-def reconstruct_path(
-    came_from: dict[tuple[int, int], tuple[int, int]], current: tuple[int, int]
-) -> list[tuple[int, int]]:
+def reconstruct_path(came_from: dict[T, T], current: T) -> list[T]:
     total_path = [current]
     while current in came_from:
         current = came_from[current]
@@ -110,25 +112,22 @@ def get_neighbors(grid: Subregion, curr: tuple[int, int]) -> list[tuple[int, int
 
 
 def a_star(
-    grid: Subregion,
-    start: tuple[int, int],
-    goal: tuple[int, int],
-    h: Callable[[tuple[int, int]], int],
-) -> list[tuple[int, int]]:
+    start: T, goal: T, h: Callable[[T], int], neighbor_fn: Callable[[T], list[T]]
+) -> list[T]:
     """takes a grid and returns the shortest path from start to goal"""
     open_set = []
     heapq.heappush(open_set, (0, start))
 
     # for node n, came_from[n] is the node preceding it in the cheapest path
-    came_from: dict[tuple[int, int], tuple[int, int]] = {}
+    came_from: dict[T, T] = {}
 
     # For node n, g_score[n]  is the currently known cost of cheapest path from start to n
-    g_score: dict[tuple[int, int], int] = defaultdict(lambda: maxsize)
+    g_score: dict[T, int] = defaultdict(lambda: maxsize)
     g_score[start] = 0
 
     # For node n, g_score[n] := g_score + h(n).
     # f_score[n] represents best guess as to how cheap a path could be from start to finish if it goes through n
-    f_score: dict[tuple[int, int], int] = defaultdict(lambda: maxsize)
+    f_score: dict[T, int] = defaultdict(lambda: maxsize)
     f_score[start] = h(start)
 
     while open_set:
@@ -136,7 +135,7 @@ def a_star(
         if curr == goal:
             return reconstruct_path(came_from, curr)
 
-        for neighbor in get_neighbors(grid, curr):
+        for neighbor in neighbor_fn(curr):
             # all edges are equal, d(curr, neighbor) = 1
             tentative_g_score = g_score[curr] + 1
             if tentative_g_score < g_score[neighbor]:
@@ -173,7 +172,8 @@ def part_1(input: str) -> int:
             start = get_start(subregion)
             end = get_end(subregion)
             h = partial(manhatten, end)
-            path = a_star(subregion, start, end, h)
+            neighbor_fn = partial(get_neighbors, subregion)
+            path = a_star(start, end, h, neighbor_fn)
 
             sub_total += len(path) - 1
 
@@ -182,7 +182,34 @@ def part_1(input: str) -> int:
     return total
 
 
+GroupOfPoints = tuple[tuple[int, int]]
+
+
+def manhatten_multi(ends: tuple[tuple[int, int]], currs: tuple[tuple[int, int]]) -> int:
+    return reduce(lambda total, i: total + manhatten(i[0], i[1]), zip(ends, currs), 0)
+
+
+def part_2(input: str) -> int:
+    parsed = parse(input)
+    total = 1
+    for i, region in enumerate(parsed):
+        starts = []
+        ends = []
+        for j, subregion in enumerate(region):
+            starts.append(get_start(subregion))
+            ends.append(get_end(subregion))
+
+        starts = tuple(starts)
+        ends = tuple(ends)
+        h = partial(manhatten_multi, ends)
+
+        # path = a_star(region, tuple(starts), tuple(ends), h)
+
+    return total
+
+
 if __name__ == "__main__":
     input = read_file("inputs/day10.txt")
     print("part 1 (sample):", part_1(sample))
     print("part 1:", part_1(input))
+    print("part 2 (sample):", part_2(sample))
