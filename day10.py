@@ -1,9 +1,8 @@
 import numpy as np
 from utils import read_file
-from pprint import pprint
 from collections import deque, defaultdict
 from typing import Callable
-from functools import partial, reduce
+from functools import partial
 from typing import TypeVar
 from sys import maxsize
 import heapq
@@ -130,8 +129,13 @@ def a_star(
     f_score: dict[T, int] = defaultdict(lambda: maxsize)
     f_score[start] = h(start)
 
+    # expanded = 0
     while open_set:
-        _, curr = heapq.heappop(open_set)
+        queued_score, curr = heapq.heappop(open_set)
+        # if we've already found something better, then ignore this
+        if queued_score > f_score[curr]:
+            continue
+
         if curr == goal:
             return reconstruct_path(came_from, curr)
 
@@ -143,8 +147,8 @@ def a_star(
                 came_from[neighbor] = curr
                 g_score[neighbor] = tentative_g_score
                 f_score[neighbor] = tentative_g_score + h(neighbor)
-                if neighbor not in open_set:
-                    heapq.heappush(open_set, (f_score[neighbor], neighbor))
+
+                heapq.heappush(open_set, (f_score[neighbor], neighbor))
 
     raise ValueError("No valid path found")
 
@@ -159,8 +163,53 @@ def get_end(grid: Subregion) -> tuple[int, int]:
     return rev["S"]
 
 
-def manhatten(a: tuple[int, int], b: tuple[int, int]) -> int:
-    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+GroupOfPoints = tuple[tuple[int, int]]
+
+
+def get_distances(grid: Subregion, end: tuple) -> dict[tuple[int, int], int]:
+    distances = {end: 0}
+    queue = deque([end])
+
+    while queue:
+        curr = queue.popleft()
+        for neighbor in get_neighbors(grid, curr):
+            if neighbor not in distances:
+                distances[neighbor] = distances[curr] + 1
+                queue.append(neighbor)
+
+    return distances
+
+
+def maze_distance_multi(
+    distances: list[dict[tuple[int, int], int]], currs: GroupOfPoints
+) -> int:
+    return max(distance[curr] for distance, curr in zip(distances, currs))
+
+
+def neighbor_multi(
+    subregions: list[Subregion], currs: GroupOfPoints
+) -> list[GroupOfPoints]:
+    all_neighbors = []
+    sub_region_pairs = list(zip(subregions, currs))
+
+    for d in DIRECTIONS:
+        moves = []
+        for sub_region, curr in sub_region_pairs:
+            n = move(sub_region, curr, d)
+
+            # if neighbor is a wall, then stay where you are
+            if sub_region.get(n, "#") == "#":
+                moves.append(curr)
+            # otherwise we can move there
+            else:
+                moves.append(n)
+
+        neighbor = tuple(moves)
+        # if any robot actually moved
+        if neighbor != currs:
+            all_neighbors.append(neighbor)
+
+    return all_neighbors
 
 
 def part_1(input: str) -> int:
@@ -171,7 +220,8 @@ def part_1(input: str) -> int:
         for j, subregion in enumerate(region):
             start = get_start(subregion)
             end = get_end(subregion)
-            h = partial(manhatten, end)
+            distances = get_distances(subregion, end)
+            h = lambda x: distances[x]
             neighbor_fn = partial(get_neighbors, subregion)
             path = a_star(start, end, h, neighbor_fn)
 
@@ -180,13 +230,6 @@ def part_1(input: str) -> int:
         total *= sub_total
 
     return total
-
-
-GroupOfPoints = tuple[tuple[int, int]]
-
-
-def manhatten_multi(ends: tuple[tuple[int, int]], currs: tuple[tuple[int, int]]) -> int:
-    return reduce(lambda total, i: total + manhatten(i[0], i[1]), zip(ends, currs), 0)
 
 
 def part_2(input: str) -> int:
@@ -201,9 +244,15 @@ def part_2(input: str) -> int:
 
         starts = tuple(starts)
         ends = tuple(ends)
-        h = partial(manhatten_multi, ends)
+        distances = [
+            get_distances(subregion, end) for subregion, end in zip(region, ends)
+        ]
 
-        # path = a_star(region, tuple(starts), tuple(ends), h)
+        h = partial(maze_distance_multi, distances)
+        neighbor_fn = partial(neighbor_multi, region)
+
+        path = a_star(tuple(starts), tuple(ends), h, neighbor_fn)
+        total *= len(path) - 1
 
     return total
 
@@ -213,3 +262,4 @@ if __name__ == "__main__":
     print("part 1 (sample):", part_1(sample))
     print("part 1:", part_1(input))
     print("part 2 (sample):", part_2(sample))
+    print("part 2:", part_2(input))
