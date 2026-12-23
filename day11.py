@@ -55,13 +55,6 @@ def part_1(instructions: str) -> int:
     return run_program(instructions, 2026)
 
 
-def get_predicate(instruction: str) -> str:
-    if " if acc " not in instruction:
-        return ""
-
-    return instruction.split(" if acc ")[1]
-
-
 def apply_fn_part(fn_part: str, acc: int) -> int:
     rhs = fn_part.replace("acc", str(acc))
     acc = eval(rhs)
@@ -81,7 +74,7 @@ def negate_predicate(operator: str) -> str:
     if operator == "<":
         return ">="
 
-    if operator == "<":
+    if operator == ">":
         return "<="
 
     return operator
@@ -90,7 +83,6 @@ def negate_predicate(operator: str) -> str:
 def apply_predicate_to_range(
     operator: str, n: int, values: list[int]
 ) -> list[int] | None:
-    # if we want everything below n, and the range is completely below just return it
     new_vals = None
     match operator:
         case "<":
@@ -108,10 +100,8 @@ def apply_predicate_to_range(
 def apply_instruction_to_range(instruction: str, values: list[int]) -> list[list[int]]:
     output = []
 
-    # always get the preimage of the values
-    # i don;t think we can take them indiscriminately though, we need to only keep those that meet the predicate
-
     fn_part, predicate_part = split_instruction(instruction)
+    # always get the preimage of the current range
     pre_image = sorted(
         [apply_fn_part(fn_part, values[0]), apply_fn_part(fn_part, values[1])]
     )
@@ -119,12 +109,11 @@ def apply_instruction_to_range(instruction: str, values: list[int]) -> list[list
     if predicate_part is None:
         return [pre_image]
 
-    # i think we need to:
-    # - get the preimage of all values in the range, then exclude those that would be passed through the guard
-    # print(predicate_part)
     n = int(predicate_part.split()[1])
     operator = predicate_part.split()[0]
+    # I don't think we can take the pre-image indiscriminately, we need to only keep those that meet the predicate
     applied_pre_image = apply_predicate_to_range(operator, n, pre_image)
+    # Also need to get the values in the image which would have passed over the predicate
     pass_through = apply_predicate_to_range(negate_predicate(operator), n, values)
 
     output = []
@@ -136,10 +125,13 @@ def apply_instruction_to_range(instruction: str, values: list[int]) -> list[list
 
     return output
 
-    # otherwise, find the pass though parts,
-    # then add those ranges (let merge sort out overlaps etc)
-    # print(n)
-    # print(operator)
+
+def get_valid_nums_from_ranges(ranges: list[list[int]]):
+    total = 0
+    for r in ranges:
+        total += (r[1] - r[0]) + 1
+
+    return total
 
 
 def part_2(input: str):
@@ -149,21 +141,18 @@ def part_2(input: str):
     ]
 
     for instruction in inverse_instructions:
-        print(ranges)
-        print(instruction)
         new_ranges = []
         for r in ranges:
             new_ranges.extend(apply_instruction_to_range(instruction, r))
 
         ranges = merge_ranges(new_ranges)
 
+    return get_valid_nums_from_ranges(ranges)
+
 
 if __name__ == "__main__":
-    # input = read_file("inputs/day11.txt")
-    # print("part 1 (sample):", part_1(sample))
-    # print("part 1:", part_1(input))
-    part_2(sample)
-    # print(apply_predicate_to_range("<", 10, [1, 10]))
-    # print(apply_predicate_to_range("<=", 10, [1, 10]))
-    # print(apply_predicate_to_range(">", 10, [1, 10]))
-    # print(apply_predicate_to_range(">=", 10, [1, 10]))
+    input = read_file("inputs/day11.txt")
+    print("part 1 (sample):", part_1(sample))
+    print("part 1:", part_1(input))
+    print("part 2 (sample):", part_2(sample))
+    print("part 2:", part_2(input))
