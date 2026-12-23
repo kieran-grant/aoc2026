@@ -1,4 +1,5 @@
 from utils import read_file
+from typing import Callable, Any
 
 sample = """acc = acc + 48 if acc < 460
 acc = 1538 - acc
@@ -21,14 +22,19 @@ def run_program(instructions: str, item_number: int) -> int:
         rhs = instruction.split("acc = ")[1]
         rhs = rhs + " else acc" if " if " in rhs else rhs
         rhs = rhs.replace("acc", str(acc))
-        # print(f"evaluating {rhs}...")
         acc = eval(rhs)
-        # print(f"new acc: {acc}")
 
     return acc
 
 
+def part_1(instructions: str) -> int:
+    return run_program(instructions, 2026)
+
+
 def merge_ranges(ranges: list[list[int]]):
+    if not ranges:
+        return []
+
     sorted_ranges = sorted(ranges)
     merged = [sorted_ranges[0]]
     for current in sorted_ranges:
@@ -51,16 +57,6 @@ def get_inverse_instruction(instruction: str) -> str:
     raise ValueError(f"{instruction} not invertable")
 
 
-def part_1(instructions: str) -> int:
-    return run_program(instructions, 2026)
-
-
-def apply_fn_part(fn_part: str, acc: int) -> int:
-    rhs = fn_part.replace("acc", str(acc))
-    acc = eval(rhs)
-    return acc
-
-
 def split_instruction(instruction: str) -> tuple[str, str | None]:
     rhs = instruction.split("acc = ")[1]
     splits = rhs.split(" if ")
@@ -70,60 +66,67 @@ def split_instruction(instruction: str) -> tuple[str, str | None]:
     return (splits[0], None)
 
 
-def negate_predicate(operator: str) -> str:
-    if operator == "<":
-        return ">="
+def prepare_instruction(
+    instruction: str,
+) -> tuple[
+    Callable[[int], int],  # fn
+    tuple[int | None, int | None] | None,  # active ranges
+    tuple[int | None, int | None] | None,  # inactive ranges
+]:
+    fn_part, predicate_part = split_instruction(get_inverse_instruction(instruction))
 
-    if operator == ">":
-        return "<="
-
-    return operator
-
-
-def apply_predicate_to_range(
-    operator: str, n: int, values: list[int]
-) -> list[int] | None:
-    new_vals = None
-    match operator:
-        case "<":
-            new_vals = [values[0], min(values[1], n - 1)]
-        case "<=":
-            new_vals = [values[0], min(values[1], n)]
-        case ">":
-            new_vals = [max(values[0], n + 1), values[1]]
-        case ">=":
-            new_vals = [max(values[0], n), values[1]]
-
-    return None if new_vals is not None and new_vals[0] > new_vals[1] else new_vals
-
-
-def apply_instruction_to_range(instruction: str, values: list[int]) -> list[list[int]]:
-    output = []
-
-    fn_part, predicate_part = split_instruction(instruction)
-    # always get the preimage of the current range
-    pre_image = sorted(
-        [apply_fn_part(fn_part, values[0]), apply_fn_part(fn_part, values[1])]
-    )
+    fn = eval(f"lambda acc: {fn_part}")
 
     if predicate_part is None:
+        return fn, None, None
+
+    operator, raw_n = predicate_part.split()
+    n = int(raw_n)
+
+    # active part is the part of the range where the function is applied
+    # inactive part is the part of the range that is passed over
+    active, inactive = {
+        "<": ((None, n - 1), (n, None)),
+        ">": ((n + 1, None), (None, n)),
+    }[operator]
+
+    return fn, active, inactive
+
+
+def intersect_range(
+    values: list[int], bounds: tuple[int | None, int | None]
+) -> list[int] | None:
+    low, high = values
+    lower_bound, upper_bound = bounds
+
+    if lower_bound is not None:
+        low = max(low, lower_bound)
+
+    if upper_bound is not None:
+        high = min(high, upper_bound)
+
+    return [low, high] if low <= high else None
+
+
+def apply_instruction_to_range(instruction, values: list[int]) -> list[list[int]]:
+    fn, active, inactive = instruction
+    pre_image = sorted((fn(values[0]), fn(values[1])))
+
+    if active is None:
         return [pre_image]
 
-    n = int(predicate_part.split()[1])
-    operator = predicate_part.split()[0]
-    # I don't think we can take the pre-image indiscriminately, we need to only keep those that meet the predicate
-    applied_pre_image = apply_predicate_to_range(operator, n, pre_image)
-    # Also need to get the values in the image which would have passed over the predicate
-    pass_through = apply_predicate_to_range(negate_predicate(operator), n, values)
-
-    output = []
-    if applied_pre_image is not None:
-        output.append(applied_pre_image)
-
-    if pass_through is not None:
-        output.append(pass_through)
-
-    return output
+    return [
+        r
+        for r in (
+            # don't want to take preimage values which would
+            # end up outside of function application range
+            intersect_range(pre_image, active),
+            # take a copy of the original values which would have
+            # been passed through from function
+            intersect_range(values, inactive),
+        )
+        if r is not None
+    ]
 
 
 def get_valid_nums_from_ranges(ranges: list[list[int]]):
@@ -137,7 +140,7 @@ def get_valid_nums_from_ranges(ranges: list[list[int]]):
 def part_2(input: str):
     ranges = [[2026, 2026]]
     inverse_instructions = [
-        get_inverse_instruction(i) for i in reversed(input.splitlines())
+        prepare_instruction(i) for i in reversed(input.splitlines())
     ]
 
     for instruction in inverse_instructions:
